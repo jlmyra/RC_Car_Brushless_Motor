@@ -1,3 +1,44 @@
+# RC Vehicle Control System - ESP-NOW branch (v3.0)
+
+> **This `esp-now` branch drives the car from the ESP-NOW gamepad controller instead of a
+> PS3 controller.** The `main` branch is unchanged and still uses the PS3 controller.
+> The PS3 sections further down describe `main`.
+
+## What changed on this branch
+
+- `ESPNOW_Receiver.ino` (new): receives controller packets, sends battery and status back.
+- `ESPNOW_Packets.h` (new): packet format, shared with the controller and the drone.
+- PS3 library removed. Motor, steering, battery and per-vehicle tuning are unchanged.
+- Failsafe: no packet for 250 ms = emergency stop (motor neutral, steering centred).
+- Critical battery (< 6.5 V) now stops the car and keeps it stopped until the battery is
+  replaced. The old `delay(5000)` there tripped the 3 s watchdog and rebooted the car.
+- Low-battery LEDs/rumble replaced by a warning flag the controller beeps for.
+- The battery is now sampled all the time, not only while a controller is connected.
+- Winch now uses switch A (up = unwind, down = rewind). It is still not called from
+  `loop()`; add `handleWinch();` for the winch car.
+
+## Setup
+
+1. Select your vehicle in `Model_Variables.h` as before and upload.
+2. Open the Serial Monitor (115200) and note:
+   `Car MAC address (enter this in the controller): XX:XX:XX:XX:XX:XX`
+3. Enter that address in the controller's `Controller_Config.h`.
+4. Turn the controller on and select the car. The steering wiggles when connected.
+
+The car locks onto the first controller it hears after power-up and ignores others
+until it is switched off and on.
+
+## Controls
+
+| Control | Action |
+|---|---|
+| Left stick up / down | Forward / reverse (dead zone ±5) |
+| Left shoulder | Turbo (was L1) |
+| Right stick left / right | Steering |
+| Switch A up / down | Winch unwind / rewind (winch car only) |
+
+---
+
 # RC Vehicle Control System - Modular Version 2.2
 
 ## 📦 File Structure

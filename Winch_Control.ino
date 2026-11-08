@@ -1,58 +1,37 @@
 //********************************************************************************
 //*** Winch Control Component ***
-//*** Handles winch motor control via D-pad buttons ***
+//*** Handles winch motor control via controller switch A ***
+//*** Not called from loop() at the moment - add handleWinch() there for the winch car ***
 //********************************************************************************
+
+// Fixed winch speed (0-255). The PS3 D-pad was pressure sensitive; the
+// controller's switch is on/off, so 204 = the old 80 % maximum.
+const int WINCH_SPEED = 204;
 
 void handleWinch() {
   
-  //------------------------------------------------------------------------------
-  // UP Button - Unwind Winch
-  //------------------------------------------------------------------------------
-  if (Ps3.event.analog_changed.button.up) {
-    
-    if (Ps3.data.analog.button.up > 0) {
-      // Button is pressed - activate winch in unwind direction
-
-      // Set direction (channel 1 off, channel 2 active)
-      ledcWrite(winchDirection_1, 0);
-
-      // Apply PWM speed control (analog button pressure 0-255)
-      // Multiplied by 0.8 to limit maximum speed for control
-      ledcWrite(winchDirection_2, Ps3.data.analog.button.up * 0.8);
-
-      Serial.print("Winch UNWIND: ");
-      Serial.println(Ps3.data.analog.button.up);
-
-    } else {
-      // Button released - stop winch
-      ledcWrite(winchDirection_1, 0);
-      ledcWrite(winchDirection_2, 0);
-    }
-  }
+  static int lastState = 0;   // 0 = stopped, 1 = unwind, -1 = rewind
+  int state = 0;
+  if (ctrl.switchAUp)   state = 1;    // Switch A up   = unwind
+  if (ctrl.switchADown) state = -1;   // Switch A down = rewind
   
-  //------------------------------------------------------------------------------
-  // DOWN Button - Rewind Winch
-  //------------------------------------------------------------------------------
-  if (Ps3.event.analog_changed.button.down) {
-    
-    if (Ps3.data.analog.button.down > 0) {
-      // Button is pressed - activate winch in rewind direction
-
-      // Set direction (channel 2 off, channel 1 active)
-      ledcWrite(winchDirection_2, 0);
-
-      // Apply PWM speed control (analog button pressure 0-255)
-      // Multiplied by 0.8 to limit maximum speed for control
-      ledcWrite(winchDirection_1, Ps3.data.analog.button.down * 0.8);
-
-      Serial.print("Winch REWIND: ");
-      Serial.println(Ps3.data.analog.button.down);
-
-    } else {
-      // Button released - stop winch
-      ledcWrite(winchDirection_1, 0);
-      ledcWrite(winchDirection_2, 0);
-    }
+  if (state == lastState) return;     // Only act on changes
+  lastState = state;
+  
+  if (state == 1) {
+    // Unwind (channel 1 off, channel 2 active)
+    ledcWrite(winchDirection_1, 0);
+    ledcWrite(winchDirection_2, WINCH_SPEED);
+    Serial.println("Winch UNWIND");
+  } else if (state == -1) {
+    // Rewind (channel 2 off, channel 1 active)
+    ledcWrite(winchDirection_2, 0);
+    ledcWrite(winchDirection_1, WINCH_SPEED);
+    Serial.println("Winch REWIND");
+  } else {
+    // Switch centred - stop winch
+    ledcWrite(winchDirection_1, 0);
+    ledcWrite(winchDirection_2, 0);
   }
 }
 

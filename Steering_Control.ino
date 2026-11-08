@@ -5,13 +5,13 @@
 
 void handleSteering() {
   
-  // Check if right stick has moved significantly
-  int stickChange = abs(Ps3.event.analog_changed.stick.rx);
-  
-  if (stickChange > 2) {  // Dead zone of 2 to avoid jitter
+  // Read right stick X position (-128 = full left, 127 = full right)
+  int x_position = ctrl.rx;
 
-    // Read right stick X position
-    int x_position = Ps3.data.analog.stick.rx;
+  // Only update when the stick has moved more than 2 since the last write
+  // (dead zone to avoid jitter; steerLastRx = 9999 forces an update)
+  if (abs(x_position - steerLastRx) > 2) {
+    steerLastRx = x_position;
 
     // Invert direction if servo is mounted backwards
     if (steerInverted) {

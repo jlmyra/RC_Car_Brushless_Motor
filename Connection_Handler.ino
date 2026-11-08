@@ -1,6 +1,6 @@
 //********************************************************************************
 //*** Connection Handler Component ***
-//*** PS3 controller connection/disconnection and welcome animation ***
+//*** Controller connection welcome animation (called from the main loop) ***
 //********************************************************************************
 
 //------------------------------------------------------------------------------
@@ -8,9 +8,9 @@
 //------------------------------------------------------------------------------
 void onConnection() {
   
-  // This function is called automatically when PS3 controller connects
+  // Called by the main loop when controller packets start arriving
   Serial.println("\n╔════════════════════════════════════╗");
-  Serial.println("║  PS3 CONTROLLER CONNECTED!         ║");
+  Serial.println("║  CONTROLLER CONNECTED!             ║");
   Serial.println("╚════════════════════════════════════╝\n");
   
   // Start connection welcome animation
@@ -78,6 +78,7 @@ void updateConnectionAnimation() {
       // Wait 500ms, then complete animation
       if (elapsed > 500) {
         connState = CONN_DONE;
+        steerLastRx = 9999;   // Let the stick take over the steering again
         Serial.println("✓ Connection animation complete - Ready to drive!\n");
       }
       break;

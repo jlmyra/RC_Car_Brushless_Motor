@@ -1,11 +1,13 @@
 //********************************************************************************
 //*** RC Vehicle Control System - Main Sketch ***
-//*** Version: 2.2 - Modular Design ***
+//*** Version: 3.0 - ESP-NOW gamepad controller (esp-now branch) ***
 //*** For: JEEP, LANDY, SAKURA- CARS WITH BRUSHLESS MOTORS ***
 //*** SELECT A VEHICLE IN Model_Variables.h ***
 //********************************************************************************
 
-#include <Ps3Controller.h>
+#include <esp_now.h>
+#include <WiFi.h>
+#include "ESPNOW_Packets.h"
 #include "esp_adc_cal.h"
 #include "esp_task_wdt.h"
 #include "Model_Variables.h"
@@ -15,7 +17,11 @@
 //*** CONFIGURATION ***
 //********************************************************************************
 
-#define PS3_MAC_ADDRESS "b8:27:eb:37:85:b9"  // ← Change to your controller MAC
+// No controller address needed: the car prints its own MAC address at boot.
+// Enter that address in the controller, and the car locks onto the first
+// controller it hears after power-up.
+#define ESPNOW_FAILSAFE_MS     250   // Stop the car if no packet for this long
+#define TELEMETRY_INTERVAL_MS  100   // Send battery/status to the controller at 10 Hz
 
 //********************************************************************************
 //*** PIN DEFINITIONS ***
@@ -92,8 +98,38 @@ float vOutMax = 8.4 * R2 / (R1 + R2);
 float mSlope = 1 / (vOutMax / 8.4);
 
 // Connection Status
-bool ps3WasConnected = false;
+bool linkWasConnected = false;
 unsigned long lastConnectionCheck = 0;
+
+// Controller input (filled by espnowService() in ESPNOW_Receiver.ino)
+// Same ranges as the PS3 library used: sticks -128..127
+struct ControllerInput {
+  int  ly;           // Left stick Y:  UP = negative (forward), DOWN = positive
+  int  rx;           // Right stick X: LEFT = negative, RIGHT = positive
+  bool turbo;        // Left shoulder button (was PS3 L1)
+  bool switchAUp;    // Switch A up   (winch unwind)
+  bool switchADown;  // Switch A down (winch rewind)
+};
+ControllerInput ctrl = {0, 0, false, false, false};
+
+// ESP-NOW receiver state
+portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;
+struct_message rxPacket = {128, 128, 128, 128, 0, 0, 0};
+volatile unsigned long lastPacketTime = 0;
+volatile bool packetReceived = false;
+uint8_t lockedTxMac[6] = {0};
+volatile bool txLocked = false;
+bool txPeerAdded = false;
+float smoothedRssi = -100;
+bool rssiInitialized = false;
+unsigned long lastTelemetryTime = 0;
+
+// Status flags sent back to the controller (ACK_ defines in ESPNOW_Packets.h)
+uint8_t carStatusFlags = 0;
+bool batteryCriticalLatched = false;
+
+// Last steering stick value written to the servo (9999 = force an update)
+int steerLastRx = 9999;
 
 // Connection Animation
 enum ConnectionAnimState {
@@ -107,12 +143,6 @@ enum ConnectionAnimState {
 ConnectionAnimState connState = CONN_IDLE;
 unsigned long connAnimStartTime = 0;
 
-// LED Patterns
-#define LED_PATTERN_FULL      10
-#define LED_PATTERN_GOOD       9
-#define LED_PATTERN_LOW        7
-#define LED_PATTERN_CRITICAL   4
-
 //********************************************************************************
 //*** SETUP ***
 //********************************************************************************
@@ -120,8 +150,8 @@ unsigned long connAnimStartTime = 0;
 void setup() {
   Serial.begin(115200);
   Serial.println("\n\n╔════════════════════════════════════════╗");
-  Serial.println("║  RC Vehicle Control System v2.2        ║");
-  Serial.println("║  Modular Design                        ║");
+  Serial.println("║  RC Vehicle Control System v3.0        ║");
+  Serial.println("║  ESP-NOW gamepad controller            ║");
   Serial.println("╚════════════════════════════════════════╝");
   Serial.printf("\nVehicle: %s\n", VEHICLE.name);
   Serial.printf("Motor Tuning - Accel: %.2f, Decel: %.2f, Boost: %d\n\n", 
@@ -137,19 +167,16 @@ void setup() {
   esp_task_wdt_init(&wdt_config);
   esp_task_wdt_add(NULL);
   
-  // Initialize PS3 Controller
-  Serial.print("Initializing PS3 controller...");
-  if (!Ps3.begin(PS3_MAC_ADDRESS)) {
-    Serial.println(" FAILED!");
-    Serial.println("⚠️  Check MAC address and try again");
+  // Initialize ESP-NOW receiver
+  Serial.println("Initializing ESP-NOW...");
+  if (!espnowInit()) {
+    Serial.println("⚠️  ESP-NOW init FAILED - restart the car");
     while(1) { 
       delay(1000); 
       esp_task_wdt_reset();
     }
   }
-  Serial.println(" OK");
-  
-  Ps3.attachOnConnect(onConnection);
+  Serial.println("ESP-NOW OK");
   
   // Battery Setup
   Serial.println("Configuring battery monitor...");
@@ -186,8 +213,8 @@ void setup() {
   ledcWrite(steerPin, steerMid);
   
   Serial.println("\n✓ Initialization complete");
-  Serial.println("Waiting for PS3 controller...");
-  Serial.println("Press PS button on controller to connect\n");
+  Serial.println("Waiting for controller...");
+  Serial.println("Turn on the controller and select this car\n");
 }
 
 //********************************************************************************
@@ -196,45 +223,57 @@ void setup() {
 
 void loop() {
   esp_task_wdt_reset();
+
+  // Copy the latest controller packet and send telemetry back
+  espnowService();
+
+  // Battery is sampled all the time so the controller always sees the voltage
+  computeBatteryVoltage();
   
-  // Check connection status every 100ms
-  if (millis() - lastConnectionCheck > 100) {
+  // Check connection status every 20ms
+  if (millis() - lastConnectionCheck > 20) {
     lastConnectionCheck = millis();
     
-    bool currentlyConnected = Ps3.isConnected();
+    bool currentlyConnected = espnowIsConnected();
     
     // Detect new connection
-    if (currentlyConnected && !ps3WasConnected) {
-      ps3WasConnected = true;
-      Serial.println("\n✓✓✓ PS3 Controller is CONNECTED and ACTIVE! ✓✓✓\n");
+    if (currentlyConnected && !linkWasConnected) {
+      linkWasConnected = true;
+      Serial.println("\n✓✓✓ Controller is CONNECTED and ACTIVE! ✓✓✓\n");
+      if (!batteryCriticalLatched) {
+        onConnection();   // Steering wiggle welcome animation
+      }
     }
     
-    // Detect disconnection
-    if (!currentlyConnected && ps3WasConnected) {
-      ps3WasConnected = false;
-      Serial.println("\n⚠️  Controller DISCONNECTED\n");
+    // Detect disconnection (no packet for ESPNOW_FAILSAFE_MS)
+    if (!currentlyConnected && linkWasConnected) {
+      linkWasConnected = false;
+      Serial.println("\n⚠️  Controller signal LOST\n");
       emergencyStop();
-      Serial.println("Waiting for PS3 controller...\n");
+      Serial.println("Waiting for controller...\n");
     }
   }
   
+  // Critical battery: stop once and stay stopped until the battery is replaced.
+  // (Non-blocking: the old delay(5000) here tripped the 3 s watchdog and rebooted the car.)
+  if (!batteryCriticalLatched && batteryVoltageCorr > 0 && batteryVoltageCorr < 6.5) {
+    batteryCriticalLatched = true;
+    carStatusFlags |= ACK_CAR_BATT_CRIT;
+    Serial.printf("🔋 CRITICAL BATTERY: %.2fV - STOPPED until battery is replaced\n", batteryVoltageCorr);
+    emergencyStop();
+  }
+  if (batteryCriticalLatched) {
+    delay(10);
+    return;
+  }
+  
   // Main operation when connected
-  if (ps3WasConnected) {
-    // Check for critical battery
-    if (batteryVoltageCorr < 6.5 && batteryVoltageCorr > 0) {
-      Serial.printf("🔋 CRITICAL BATTERY: %.2fV - STOPPING\n", batteryVoltageCorr);
-      emergencyStop();
-      delay(5000);
-      return;
-    }
-    
-    // Normal operation - call component functions
+  if (linkWasConnected) {
     handleSteering();
     BLDC_move();
-    computeBatteryVoltage();
     updateConnectionAnimation();
   } else {
     // Not connected - just wait
-    delay(100);
+    delay(10);
   }
 }

@@ -1,6 +1,6 @@
 //********************************************************************************
 //*** Battery Monitoring Component ***
-//*** Non-blocking battery voltage monitoring with LED indicators ***
+//*** Non-blocking battery voltage monitoring, warnings sent to the controller ***
 //********************************************************************************
 
 void computeBatteryVoltage() {
@@ -60,8 +60,8 @@ void updateBatteryStatus() {
   // Apply voltage divider correction to get actual battery voltage
   batteryVoltageCorr = batteryVoltageAvg * mSlope;
   
-  // Update LED indicators on PS3 controller
-  updateBatteryLEDs(batteryVoltageCorr);
+  // Update the low-battery warning sent to the controller
+  updateBatteryWarning(batteryVoltageCorr);
   
   // Print status to serial monitor (when voltage changes or every 5 seconds)
   static float lastPrintedVoltage = 0;
@@ -75,65 +75,25 @@ void updateBatteryStatus() {
 }
 
 //------------------------------------------------------------------------------
-// Update Battery LED Indicators
+// Update Low-Battery Warning (replaces the PS3 LEDs and rumble)
 //------------------------------------------------------------------------------
-void updateBatteryLEDs(float voltage) {
+// The controller shows the voltage on its screen and beeps when
+// ACK_CAR_BATT_LOW is set. Critical (< 6.5 V) is handled in the main loop.
+void updateBatteryWarning(float voltage) {
   
-  uint8_t pattern;
+  const int WARNING_DELAY_SECONDS = 15;   // Ignore short voltage sags under load
   
-  if (voltage > 8.0) {
-    // Full charge - 4 LEDs
-    pattern = LED_PATTERN_FULL;
+  if (voltage > 6.7) {
+    // Full, good or low-but-OK: no warning
     rumbleCounter = 0;
+    carStatusFlags &= ~ACK_CAR_BATT_LOW;
   } 
-  else if (voltage > 7.3) {
-    // Good charge - 3 LEDs
-    pattern = LED_PATTERN_GOOD;
-    rumbleCounter = 0;
-  } 
-  else if (voltage > 6.7) {
-    // Low charge - 2 LEDs
-    pattern = LED_PATTERN_LOW;
-    rumbleCounter = 0;
-  } 
-  else if (voltage > 6.5) {
-    // Very low - 1 LED + rumble warning
-    pattern = LED_PATTERN_CRITICAL;
-    handleLowBatteryRumble();
+  else if (rumbleCounter >= WARNING_DELAY_SECONDS) {
+    // Very low for 15 s in a row - warn the driver
+    carStatusFlags |= ACK_CAR_BATT_LOW;
   } 
   else {
-    // Critical - 1 LED (emergency stop will be triggered by main loop)
-    pattern = LED_PATTERN_CRITICAL;
-  }
-  
-  // Update PS3 controller LEDs
-  if (Ps3.isConnected()) {
-    Ps3.setPlayer(pattern);
-  }
-}
-
-//------------------------------------------------------------------------------
-// Handle Low Battery Rumble Warning
-//------------------------------------------------------------------------------
-void handleLowBatteryRumble() {
-  
-  const int RUMBLE_DELAY_SECONDS = 15;
-  
-  if (rumbleCounter >= RUMBLE_DELAY_SECONDS) {
-    // Rumble continuously to warn user
-    if (Ps3.isConnected()) {
-      ps3_cmd_t cmd = {};
-      cmd.rumble_left_intensity = 0x7d;   // Medium intensity
-      cmd.rumble_right_intensity = 0x7d;
-      cmd.rumble_right_duration = 100;    // 100ms pulse
-      cmd.rumble_left_duration = 100;
-      ps3Cmd(cmd);
-    }
-    
-    // Keep rumbling at this level
-    rumbleCounter = RUMBLE_DELAY_SECONDS;
-  } else {
-    // Count up to delay threshold
+    // Count up to the delay (this runs once a second)
     rumbleCounter++;
   }
 }

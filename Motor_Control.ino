@@ -13,8 +13,8 @@ void BLDC_move() {
   lastUpdateTime = currentTime;
   
   // Read joystick input
-  leftJoystickPos = Ps3.data.analog.stick.ly;
-  bool turboMode = Ps3.data.button.l1;
+  leftJoystickPos = ctrl.ly;      // -128 (full forward) .. 127 (full reverse)
+  bool turboMode = ctrl.turbo;     // Left shoulder button
   
   // Determine target speed based on joystick position and mode
   if (leftJoystickPos <= -6) {

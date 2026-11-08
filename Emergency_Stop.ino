@@ -24,24 +24,11 @@ void emergencyStop() {
   ledcWrite(winchDirection_1, 0);
   ledcWrite(winchDirection_2, 0);
   
-  //----------------------------------------------------------------------------
-  // Visual Alert on PS3 Controller
-  //----------------------------------------------------------------------------
-  if (Ps3.isConnected()) {
-    // Set to critical battery pattern (1 LED)
-    Ps3.setPlayer(LED_PATTERN_CRITICAL);
-    
-    // Triple rumble pulse for attention
-    for (int i = 0; i < 3; i++) {
-      ps3_cmd_t cmd = {};
-      cmd.rumble_left_intensity = 0xFF;   // Maximum intensity
-      cmd.rumble_right_intensity = 0xFF;
-      cmd.rumble_right_duration = 50;     // 50ms pulse
-      cmd.rumble_left_duration = 50;
-      ps3Cmd(cmd);
-      delay(100);                          // 100ms between pulses
-    }
-  }
+  // Force the steering to re-sync with the stick when driving resumes
+  steerLastRx = 9999;
+  
+  // (The PS3 LED/rumble alert is gone: the controller beeps on its own
+  //  when the link drops, and gets the critical-battery flag by telemetry.)
   
   //----------------------------------------------------------------------------
   // Serial Monitor Alert
