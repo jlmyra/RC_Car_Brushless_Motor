@@ -48,7 +48,25 @@ typedef struct __attribute__((packed)) struct_ack {
 #define ACK_CAR_BATT_CRIT  0x20  // Car battery critical - car has stopped itself
 #define ACK_IS_CAR         0x80  // Set by cars so the controller knows how to read the flags
 
+// Car -> everyone (15 bytes, broadcast once a second): "I am here, this is my name".
+// Controllers list the cars they hear on the Connect screen; the car's MAC address
+// comes with the message itself, so none has to be typed in.
+// The size is deliberately different from the 7- and 11-byte packets above, so the
+// drone and the older transmitters (which check the length) ignore it.
+#define BEACON_MAGIC     0xC5
+#define BEACON_NAME_LEN  12
+typedef struct __attribute__((packed)) struct_beacon {
+  uint8_t magic;                  // Always BEACON_MAGIC
+  uint8_t flags;                  // See BEACON_ defines below
+  uint8_t vbat;                   // Car battery in 0.1 V units
+  char    name[BEACON_NAME_LEN];  // Car name, padded with zeros (no terminator if 12 long)
+} struct_beacon;
+
+// struct_beacon.flags
+#define BEACON_IN_USE    0x01  // A controller is driving this car right now
+
 static_assert(sizeof(struct_message) == 7, "struct_message must stay 7 bytes (drone compatibility)");
 static_assert(sizeof(struct_ack) == 11, "struct_ack must stay 11 bytes (drone compatibility)");
+static_assert(sizeof(struct_beacon) == 15, "struct_beacon must stay 15 bytes (must differ from the other packets)");
 
 #endif // ESPNOW_PACKETS_H

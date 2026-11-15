@@ -17,11 +17,15 @@
 //*** CONFIGURATION ***
 //********************************************************************************
 
-// No controller address needed: the car prints its own MAC address at boot.
-// Enter that address in the controller, and the car locks onto the first
-// controller it hears after power-up.
+// No addresses to enter: the car announces its name over ESP-NOW once a second,
+// and the controller lists the cars it hears on its Connect screen. The car is
+// driven by the first controller that selects it and ignores all others until
+// that controller has been silent for ESPNOW_LOCK_RELEASE_MS.
 #define ESPNOW_FAILSAFE_MS     250   // Stop the car if no packet for this long
 #define TELEMETRY_INTERVAL_MS  100   // Send battery/status to the controller at 10 Hz
+#define BEACON_INTERVAL_MS     1000  // Announce this car (name, in use or free) this often
+#define ESPNOW_LOCK_RELEASE_MS 3000  // Free the car for another controller after this long
+                                     // without packets (0 = keep the first controller until power-off)
 
 //********************************************************************************
 //*** PIN DEFINITIONS ***
@@ -123,6 +127,8 @@ bool txPeerAdded = false;
 float smoothedRssi = -100;
 bool rssiInitialized = false;
 unsigned long lastTelemetryTime = 0;
+unsigned long lastBeaconTime = 0;
+const uint8_t BROADCAST_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 // Status flags sent back to the controller (ACK_ defines in ESPNOW_Packets.h)
 uint8_t carStatusFlags = 0;

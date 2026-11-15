@@ -11,20 +11,23 @@ void onEspNowRecv(const esp_now_recv_info *info, const uint8_t *data, int len) {
   // Ignore anything that is not a controller packet
   if (len != sizeof(struct_message)) return;
 
-  // Lock onto the first controller heard after power-up and ignore all others.
-  // This stops a second controller from taking over a car that is being driven.
+  // Lock onto the first controller heard while the car is free and ignore all
+  // others. This stops a second controller from taking over a car that is being
+  // driven. espnowService() frees the car again after ESPNOW_LOCK_RELEASE_MS
+  // without packets.
+  portENTER_CRITICAL(&rxMux);
   if (!txLocked) {
     memcpy(lockedTxMac, info->src_addr, 6);
     txLocked = true;
-  } else if (memcmp(lockedTxMac, info->src_addr, 6) != 0) {
-    return;
   }
-
-  portENTER_CRITICAL(&rxMux);
-  memcpy(&rxPacket, data, sizeof(rxPacket));
-  lastPacketTime = millis();
-  packetReceived = true;
+  bool fromMyController = (memcmp(lockedTxMac, info->src_addr, 6) == 0);
+  if (fromMyController) {
+    memcpy(&rxPacket, data, sizeof(rxPacket));
+    lastPacketTime = millis();
+    packetReceived = true;
+  }
   portEXIT_CRITICAL(&rxMux);
+  if (!fromMyController) return;
 
   // Smoothed signal strength for the controller display
   int rssiNow = info->rx_ctrl->rssi;
@@ -42,13 +45,23 @@ void onEspNowRecv(const esp_now_recv_info *info, const uint8_t *data, int len) {
 bool espnowInit() {
   WiFi.mode(WIFI_STA);
 
-  Serial.print("Car MAC address (enter this in the controller): ");
+  Serial.print("Car MAC address: ");
   Serial.println(WiFi.macAddress());
 
   if (esp_now_init() != ESP_OK) {
     return false;
   }
   esp_now_register_recv_cb(onEspNowRecv);
+
+  // Broadcast address, used for the once-a-second "I am here" announcement
+  esp_now_peer_info_t everyone = {};
+  memcpy(everyone.peer_addr, BROADCAST_MAC, 6);
+  everyone.channel = 0;
+  everyone.encrypt = false;
+  if (esp_now_add_peer(&everyone) != ESP_OK) {
+    Serial.println("WARNING: could not set up the announcement - controllers will not list this car");
+  }
+  Serial.printf("Announcing as \"%s\" - select it on the controller's Connect screen\n", VEHICLE.name);
   return true;
 }
 
@@ -94,6 +107,44 @@ void espnowService() {
     ctrl.switchADown = false;
   }
 
+  // Free the car when its controller has gone quiet (switched off, out of range,
+  // or it selected another car), so a different controller can take it.
+#if ESPNOW_LOCK_RELEASE_MS > 0
+  if (txLocked) {
+    uint8_t oldMac[6];
+    portENTER_CRITICAL(&rxMux);
+    bool released = packetReceived && (millis() - lastPacketTime > ESPNOW_LOCK_RELEASE_MS);
+    if (released) {
+      memcpy(oldMac, lockedTxMac, 6);
+      txLocked = false;
+      packetReceived = false;
+    }
+    portEXIT_CRITICAL(&rxMux);
+    if (released) {
+      if (txPeerAdded) {
+        esp_now_del_peer(oldMac);
+        txPeerAdded = false;
+      }
+      rssiInitialized = false;
+      Serial.println("Controller released - car is free for any controller");
+    }
+  }
+#endif
+
+  // Announce this car once a second so controllers can list it by name.
+  // The flag tells them whether a controller is already driving it.
+  if (millis() - lastBeaconTime >= BEACON_INTERVAL_MS) {
+    lastBeaconTime = millis();
+
+    struct_beacon beacon = {};
+    beacon.magic = BEACON_MAGIC;
+    beacon.flags = txLocked ? BEACON_IN_USE : 0;
+    beacon.vbat  = (uint8_t)constrain((int)(batteryVoltageCorr * 10.0 + 0.5), 0, 255);
+    strncpy(beacon.name, VEHICLE.name, BEACON_NAME_LEN);
+
+    esp_now_send(BROADCAST_MAC, (uint8_t *)&beacon, sizeof(beacon));
+  }
+
   // Register the locked controller as a peer so telemetry can be sent back
   if (txLocked && !txPeerAdded) {
     esp_now_peer_info_t peer = {};
@@ -126,18 +177,21 @@ void espnowService() {
 //*** ESP-NOW Receiver Notes ***
 //********************************************************************************
 /*
- * Pairing:
- * 1. Power the car with the Serial Monitor open (115200 baud) and note the line
- *    "Car MAC address (enter this in the controller): XX:XX:XX:XX:XX:XX".
- * 2. Enter that address for this car in the controller's Controller_Config.h.
- * 3. Select the car in the controller menu. The car locks onto the first
- *    controller it hears after power-up and ignores every other controller
- *    until it is switched off and on again.
+ * Connecting (no addresses to enter):
+ * 1. Switch the car on. Once a second it broadcasts a 15-byte announcement with
+ *    its name (VEHICLE.name in Model_Variables.h) and whether it is in use.
+ * 2. The controller starts on its Connect screen and lists the cars it hears.
+ *    Select one with OK.
+ * 3. The car locks onto that controller and ignores every other controller.
+ *    Its announcements now say "in use", which the other controllers show.
+ * 4. When its controller has been silent for ESPNOW_LOCK_RELEASE_MS (3 s) the
+ *    car is free again and any controller can select it.
  *
  * Several cars at once:
  * - Each controller sends only to its selected car's MAC address, so three
  *   controllers can drive three cars at the same time.
- * - If two controllers select the same car, the car stays with the first one.
+ * - A car that is being driven cannot be taken over: controllers refuse to
+ *   select a car marked "in use", and the car ignores other controllers anyway.
  *
  * Failsafe:
  * - No valid packet for ESPNOW_FAILSAFE_MS (250 ms) = disconnected.

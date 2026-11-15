@@ -20,13 +20,13 @@
 ## Setup
 
 1. Select your vehicle in `Model_Variables.h` as before and upload.
-2. Open the Serial Monitor (115200) and note:
-   `Car MAC address (enter this in the controller): XX:XX:XX:XX:XX:XX`
-3. Enter that address in the controller's `Controller_Config.h`.
-4. Turn the controller on and select the car. The steering wiggles when connected.
+2. Switch the car on. It announces its name over ESP-NOW once a second.
+3. Turn the controller on. It starts on its Connect screen and lists the cars it
+   hears. Select this car with OK. The steering wiggles when connected.
 
-The car locks onto the first controller it hears after power-up and ignores others
-until it is switched off and on.
+No MAC addresses are entered anywhere. The car is driven by the first controller that
+selects it and shows as "in use" on the other controllers. When its controller has
+been silent for 3 seconds (`ESPNOW_LOCK_RELEASE_MS`) the car is free again.
 
 ## Controls
 
