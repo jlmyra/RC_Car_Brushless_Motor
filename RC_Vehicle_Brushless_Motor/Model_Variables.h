@@ -10,9 +10,9 @@
 // │  SELECT YOUR VEHICLE: Uncomment ONE vehicle below               │
 // └─────────────────────────────────────────────────────────────────┘
 
-#define VEHICLE_SAKURA    
+// #define VEHICLE_SAKURA
 // #define VEHICLE_JEEP
-// #define VEHICLE_LANDY   // <
+#define VEHICLE_LANDY  
 
 
 //********************************************************************************
@@ -37,6 +37,23 @@ struct VoltageDivider {
   int R2;                      // Voltage divider resistor 2 (Ohms)
   float correctionFactor;      // Voltage correction offset
 };
+
+//********************************************************************************
+// MAC ADDRESSES
+//
+// Several of these MH-ET LIVE MiniKits shipped with a blank MAC eFuse and report
+// 00:00:00:00:00:00.  ESP-NOW needs a valid unicast address to register peers,
+// and an all-zero one resets the car the moment a controller connects.
+// espnowInit() calls esp_base_mac_addr_set(MV_MAC) before Wi-Fi starts.
+//
+// Rules if you change these: first byte 0x02 means locally administered and
+// unicast - the low bit MUST stay 0.  Give every vehicle a different last byte.
+// The address belongs to the vehicle, not the board, so swapping an ESP32
+// between cars keeps each car's identity on the controller's Connect screen.
+//
+// Deliberately a macro only, with no copy in VehicleConfig below: the servo
+// endpoints already show what happens when the same value lives in two places.
+//********************************************************************************
 
 struct VehicleConfig {
   const char* name;            // Vehicle name for display
@@ -78,15 +95,22 @@ struct VehicleConfig {
   #define MV_R1 99500
   #define MV_R2 41600
   #define MV_batCorrFactor 0.0
+  #define MV_MAC {0x02, 0x4A, 0xEE, 0x00, 0x00, 0x01}
 #endif
 
 #ifdef VEHICLE_JEEP
   const VehicleConfig VEHICLE = {
     .name = "Jeep",
     .steering = {
-      .min = 3800,      // 1160μs
-      .mid = 5300,      // 1617μs (center)
-      .max = 6800,      // 2075μs
+      // Endpoints brought in from 3800/6800: 6600 stalled the servo against its
+      // mechanical stop during the connection wiggle, and the stall current
+      // browned out the ESP32 into a reboot loop.  These are deliberately
+      // conservative - widen each end 100 at a time until the servo just starts
+      // to strain, then back off 100.  Keep these in step with the MV_ macros
+      // below, which are what the running code actually reads.
+      .min = 3800,      // 1312us
+      .mid = 5300,      // 1617us (center)
+      .max = 6600,      // 1923us
       .inverted = false // Normal steering direction
     },
     .motor = {
@@ -101,14 +125,15 @@ struct VehicleConfig {
     }
   };
 
-  // Legacy defines for compatibility
-  #define MV_servoMin 3800
+  // Legacy defines for compatibility.  THESE are the values the code reads.
+  #define MV_servoMin 4300
   #define MV_servoMid 5300
-  #define MV_servoMax 6600
+  #define MV_servoMax 6300
   #define MV_servoInverted false
   #define MV_R1 101600
   #define MV_R2 41600
   #define MV_batCorrFactor 0.0
+  #define MV_MAC {0x02, 0x4A, 0xEE, 0x00, 0x00, 0x02}
 #endif
 
 #ifdef VEHICLE_LANDY
@@ -140,6 +165,7 @@ struct VehicleConfig {
   #define MV_R1 102800
   #define MV_R2 41700
   #define MV_batCorrFactor 0.0
+  #define MV_MAC {0x02, 0x4A, 0xEE, 0x00, 0x00, 0x03}
 #endif
 
 

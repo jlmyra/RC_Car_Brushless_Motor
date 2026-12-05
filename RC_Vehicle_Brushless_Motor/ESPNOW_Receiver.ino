@@ -43,10 +43,21 @@ void onEspNowRecv(const esp_now_recv_info *info, const uint8_t *data, int len) {
 // Start ESP-NOW
 //------------------------------------------------------------------------------
 bool espnowInit() {
+  // Several of these MiniKits shipped with a blank MAC eFuse and report
+  // 00:00:00:00:00:00.  ESP-NOW cannot register peers against an all-zero
+  // address and the car resets the moment a controller connects.  Apply the
+  // vehicle's own locally-administered address BEFORE Wi-Fi starts - after
+  // WiFi.mode() it is too late, the stack has already taken the base MAC.
+  uint8_t customMac[6] = MV_MAC;
+  esp_base_mac_addr_set(customMac);
+
   WiFi.mode(WIFI_STA);
 
   Serial.print("Car MAC address: ");
   Serial.println(WiFi.macAddress());
+  if (WiFi.macAddress() == "00:00:00:00:00:00") {
+    Serial.println("⚠️  MAC is still all zeros - esp_base_mac_addr_set() did not take");
+  }
 
   if (esp_now_init() != ESP_OK) {
     return false;

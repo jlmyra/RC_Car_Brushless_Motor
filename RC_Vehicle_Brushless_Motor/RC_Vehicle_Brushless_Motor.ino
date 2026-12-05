@@ -10,6 +10,7 @@
 #include "ESPNOW_Packets.h"
 #include "esp_adc_cal.h"
 #include "esp_task_wdt.h"
+#include "esp_mac.h"          // esp_base_mac_addr_set() - blank MAC eFuse workaround
 #include "Model_Variables.h"
 #include "esp32-hal-ledc.h"
 
@@ -40,6 +41,11 @@ int steerMax = MV_servoMax;
 bool steerInverted = MV_servoInverted;
 int steerFreq = 50;
 int steerTimerWidth = 16;
+
+// Status LED - lights when emergencyStop() runs, clears on reconnect.
+// GPIO 2 is the onboard blue LED on most ESP32 dev boards and is otherwise
+// unused in this build.  A diagnostic you can read with no serial cable.
+const int statusLedPin = 2;
 
 // Motor ESC
 int bldcPin = 25;
@@ -184,6 +190,10 @@ void setup() {
   }
   Serial.println("ESP-NOW OK");
   
+  // Status LED
+  pinMode(statusLedPin, OUTPUT);
+  digitalWrite(statusLedPin, LOW);
+
   // Battery Setup
   Serial.println("Configuring battery monitor...");
   pinMode(batPin, INPUT);
@@ -245,6 +255,7 @@ void loop() {
     // Detect new connection
     if (currentlyConnected && !linkWasConnected) {
       linkWasConnected = true;
+      digitalWrite(statusLedPin, LOW);   // clear the emergency-stop indicator
       Serial.println("\n✓✓✓ Controller is CONNECTED and ACTIVE! ✓✓✓\n");
       if (!batteryCriticalLatched) {
         onConnection();   // Steering wiggle welcome animation
@@ -269,17 +280,30 @@ void loop() {
     emergencyStop();
   }
   if (batteryCriticalLatched) {
+    // Keep commanding neutral and keep BLDC_move() running, so the motor ramps
+    // down and stays there.  A one-shot write to the ESC is not enough: this ESC
+    // ignores a single-frame step and holds its last throttle.
+    ctrl.ly = 0;
+    ctrl.rx = 0;
+    ctrl.turbo = false;
+    BLDC_move();
     delay(10);
     return;
   }
-  
+
   // Main operation when connected
   if (linkWasConnected) {
     handleSteering();
     BLDC_move();
+    handleWinch();              // switch A: up = unwind, down = rewind, centre = stop
     updateConnectionAnimation();
   } else {
-    // Not connected - just wait
+    // Not connected.  espnowService() has already forced ctrl.ly to zero, so
+    // BLDC_move() ramps the ESC down to neutral exactly as it does when the
+    // stick is centred - the sequence this ESC actually obeys - and then holds
+    // it there.  This is the failsafe; emergencyStop() only handles steering,
+    // the winch and the indicator.
+    BLDC_move();
     delay(10);
   }
 }

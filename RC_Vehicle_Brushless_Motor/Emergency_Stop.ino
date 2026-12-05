@@ -8,10 +8,19 @@ void emergencyStop() {
   //----------------------------------------------------------------------------
   // Stop Motor
   //----------------------------------------------------------------------------
-  ledcWrite(bldcPin, bldcStopSpeed);
-  bldcCurrentSpeed = bldcStopSpeed;
-  bldcSmoothSpeed = bldcStopSpeed;   // Reset smooth speed
-  bldcTargetSpeed = bldcStopSpeed;   // Reset target speed
+  // The ESC is NOT written here, deliberately.  Writing bldcStopSpeed straight
+  // to the pin is a one-frame step from whatever throttle was commanded, and on
+  // this ESC that step is ignored: it holds its last throttle instead.  The same
+  // value arriving as a ramp - which is what BLDC_move() produces when the stick
+  // is centred - stops the motor reliably.
+  //
+  // So the motor is stopped by letting BLDC_move() keep running with ctrl.ly at
+  // zero, which espnowService() guarantees while the link is down.  The loop now
+  // calls BLDC_move() in the disconnected and battery-critical branches for
+  // exactly this reason.  Resetting bldcSmoothSpeed here would defeat it, because
+  // the ramp would have nowhere to ramp from.
+  //
+  // One owner for the ESC output: BLDC_move(), and nothing else.
 
   //----------------------------------------------------------------------------
   // Center Steering
@@ -26,7 +35,11 @@ void emergencyStop() {
   
   // Force the steering to re-sync with the stick when driving resumes
   steerLastRx = 9999;
-  
+
+  // Status LED on: proof this function ran, visible with no serial cable.
+  // Cleared again when a controller reconnects.
+  digitalWrite(statusLedPin, HIGH);
+
   // (The PS3 LED/rumble alert is gone: the controller beeps on its own
   //  when the link drops, and gets the critical-battery flag by telemetry.)
   
@@ -34,7 +47,7 @@ void emergencyStop() {
   // Serial Monitor Alert
   //----------------------------------------------------------------------------
   Serial.println("\n⛔ EMERGENCY STOP ACTIVATED ⛔");
-  Serial.println("All motors stopped");
+  Serial.println("Steering centred, winch off, motor ramping to neutral");
   Serial.println("System safe\n");
 }
 
