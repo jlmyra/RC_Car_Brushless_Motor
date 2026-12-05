@@ -3,7 +3,9 @@
 ## Project Overview
 
 ESP32 brushless RC car, driven over ESP-NOW by the gamepad controller in the
-`New_FPV_TRANSMITTER_Code-MultiWii_ESP32-ESPNOW` repo.
+`ESPNOW_Gamepad_Controller` repo (`~/Documents/GitHub/ESPNOW_Gamepad_Controller`,
+branch `main`). That repo holds the controller firmware, its CAD sources under
+`cad/`, and the wiring chart under `docs/`.
 
 - **Board:** ESP32 (classic dev board)
 - **Framework:** Arduino (ESP32 Core 3.0.7+) — uses the 3.x pin-based LEDC API
@@ -18,13 +20,21 @@ define `BLDC_move`, `handleWinch`, `emergencyStop`, and the modules reference
 globals the main sketch never declares. It does not compile and it is not worth
 repairing.
 
-**The live project is the folder containing `ESPNOW_Receiver.ino` and
-`ESPNOW_Packets.h`.** Eleven files, main sketch `RC_Vehicle_Brushless_Motor.ino`.
+**The live project is the `esp-now` branch, not `main`.** `main` is still the
+pre-ESP-NOW PS3 version (HEAD `5e8962b`, Nov 2025): no `esp_now` anywhere, PS3
+calls in six files, and three different functions writing the ESC pin. A plain
+`git clone` lands you there. Check out `esp-now` first.
 
-**The folder must be renamed to match the main sketch.** It has shipped as
-`RC_Car_Brushless_Motor` with `RC_Vehicle_Brushless_Motor.ino` inside, which
-Arduino rejects. Rename the *folder*. If the IDE offers to create a sketch
-folder for you, decline — it moves one file and strands the other ten.
+**Open `RC_Vehicle_Brushless_Motor/`, not the repository root.** The sketch
+folder is one level down and its name matches the main sketch
+`RC_Vehicle_Brushless_Motor.ino`, which is what Arduino requires. The
+repository root holds only the notes, README and LICENSE.
+
+This was sorted out on 5 Dec 2026 (commit `e44d6b1`). Until then the ten
+sources sat at the repository root *as well*, tracked in two places at once,
+under a folder named `RC_Car_Brushless_Motor` that Arduino rejected. If you
+are looking at a clone where `.ino` files appear at the root, it predates that
+commit — fetch rather than trying to reconcile the two copies by hand.
 
 ## Vehicle selection
 
@@ -55,9 +65,23 @@ calls `BLDC_move()` in the connected, disconnected and battery-critical branches
 for exactly this reason. Resetting `bldcSmoothSpeed` anywhere would defeat it,
 because the ramp needs somewhere to ramp from.
 
-`emergencyStop()` handles steering, the winch and the status LED only.
-
 Motor comes to rest in about 300 ms from half throttle, settled by 1.5 s.
+
+### Verified in the code
+
+Checked on `esp-now` at `a62e1fb` (5 Dec 2026): the code matches the rule.
+`emergencyStop()` does not touch the ESC, and carries a comment block saying
+why. `BLDC_move()` is called in the disconnected and battery-critical branches
+as well as the connected one. `bldcSmoothSpeed` is initialised once and never
+reset. The only write to `bldcPin` outside `BLDC_move()` is the arming write in
+`setup()`.
+
+**A stale clone will not have this.** `origin/esp-now` sat a month behind at
+`bb01a99` (15 Nov), and on that commit the rule was violated outright:
+`emergencyStop()` wrote the ESC directly and reset all three speed variables,
+and `BLDC_move()` was only called while connected. If you clone fresh and the
+comment block at the top of `emergencyStop()` is missing, you have the old one
+— don't fly it, and don't "fix" this file to match it.
 
 ## Pins
 
@@ -67,19 +91,26 @@ Motor comes to rest in about 300 ms from half throttle, settled by 1.5 s.
 | Motor ESC | 25 | 50 Hz, 16-bit LEDC |
 | Winch direction 1 / 2 | 26 / 18 | 30 kHz, 8-bit LEDC |
 | Battery sense | 32 | ADC1, divider per vehicle profile |
-| Status LED | 2 | onboard blue LED |
 
-**GPIO 2 is a strapping pin and the controller repo's guidance says to avoid
-it.** It is used here deliberately, as an output only, driven after boot. At
-reset the pin goes high-impedance before any code runs, so it cannot affect boot
-mode. It lights when `emergencyStop()` runs and clears when a controller
-reconnects — a diagnostic readable with no serial cable, which matters because
-the car's battery reading shifts when USB is attached.
+**There is no status LED on `esp-now`.** This file used to describe GPIO 2 as
+a deliberate exception: an output-only diagnostic that lit when
+`emergencyStop()` ran and cleared on reconnect. No such code exists on the
+branch — no `pinMode(2, ...)`, no reference to GPIO 2 at all — and
+`emergencyStop()` carries a comment saying the PS3 LED and rumble alert were
+removed, because the controller beeps on its own and learns about a critical
+battery by telemetry. If it is ever wanted back, the old reasoning still holds:
+GPIO 2 is a strapping pin, but driven as an output only after boot it cannot
+affect boot mode, and it is readable with no serial cable — which matters,
+because the car's battery reading shifts when USB is attached.
 
-`winchPWMChannel_1 = 4` and `winchPWMChannel_2 = 5` are leftovers from the PS3
-version and collide with the steering pin. Nothing in the ESP-NOW loop uses
-them — `handleWinch()` is not called — but don't start using them without
-renaming.
+**The winch is wired but dead.** On `esp-now` the pins are
+`winchDirection_1 = 26` and `winchDirection_2 = 18`; the PS3-era
+`winchPWMChannel_*` names are gone, and so is the collision with the steering
+pin that this file used to warn about. `handleWinch()` is still never called,
+and `Winch_Control.ino` says so in a comment at the top. `emergencyStop()` does
+drive both winch pins to 0. `bldcChannel = 2` survives as an unused leftover
+from the channel-based LEDC API; the code is pin-based now and writes
+`bldcPin`.
 
 ## Timings
 
@@ -123,8 +154,8 @@ fields are drone-only and cars send zero in them.
 | `ESPNOW_Receiver.ino` | receive callback, telemetry, beacon, controller lock |
 | `Motor_Control.ino` | `BLDC_move()` — sole owner of the ESC |
 | `Steering_Control.ino` | servo, with a 2-count change gate |
-| `Winch_Control.ino` | not called from the loop |
-| `Emergency_Stop.ino` | steering, winch, status LED — not the motor |
+| `Winch_Control.ino` | defined but never called from the loop |
+| `Emergency_Stop.ino` | steering to centre, both winch pins to 0. It does **not** write the ESC — see *The ESC rule* |
 | `Battery_Monitor.ino` | sampling, averaging, thresholds |
 | `Connection_Handler.ino` | welcome wiggle |
 | `Model_Variables.h` | per-vehicle profiles + tuning guide |
