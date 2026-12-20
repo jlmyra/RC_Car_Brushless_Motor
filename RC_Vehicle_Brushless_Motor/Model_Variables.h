@@ -10,9 +10,9 @@
 // │  SELECT YOUR VEHICLE: Uncomment ONE vehicle below               │
 // └─────────────────────────────────────────────────────────────────┘
 
-// #define VEHICLE_SAKURA
-// #define VEHICLE_JEEP
-#define VEHICLE_LANDY  
+#define VEHICLE_SAKURA
+//#define VEHICLE_JEEP
+// #define VEHICLE_LANDY
 
 
 //********************************************************************************
@@ -69,12 +69,12 @@ struct VehicleConfig {
 #ifdef VEHICLE_SAKURA
   const VehicleConfig VEHICLE = {
     .name = "Sakura",
-    .steering = {
-      .min = 3900,     // 1190μs
-      .mid = 4950,     // 1511μs (center)
-      .max = 6000,     // 1831μs
-      .inverted = true // Servo mounted backwards
-    },
+     .steering = {
+    .min = 4096,      // 1250 us
+    .mid = 4951,      // 1511 us (straight ahead)
+    .max = 5734,      // 1750 us
+    .inverted = true
+  },
     .motor = {
       .accelFactor = 0.15,      // Moderate acceleration
       .decelFactor = 0.15,      // Smooth deceleration
@@ -88,9 +88,9 @@ struct VehicleConfig {
   };
 
   // Legacy defines for compatibility
-  #define MV_servoMin 3900
-  #define MV_servoMid 4950
-  #define MV_servoMax 6000
+#define MV_servoMin 4096
+  #define MV_servoMid 4951
+  #define MV_servoMax 5734
   #define MV_servoInverted true
   #define MV_R1 99500
   #define MV_R2 41600
@@ -108,10 +108,11 @@ struct VehicleConfig {
       // conservative - widen each end 100 at a time until the servo just starts
       // to strain, then back off 100.  Keep these in step with the MV_ macros
       // below, which are what the running code actually reads.
-      .min = 3800,      // 1312us
-      .mid = 5300,      // 1617us (center)
-      .max = 6600,      // 1923us
-      .inverted = false // Normal steering direction
+     .steering = {
+    .min = 4211,      // 1285 us
+    .mid = 5341,      // 1630 us (straight ahead)
+    .max = 6472,      // 1975 us
+    .inverted = false
     },
     .motor = {
       .accelFactor = 0.20,      // Faster acceleration (heavier vehicle)
@@ -126,9 +127,9 @@ struct VehicleConfig {
   };
 
   // Legacy defines for compatibility.  THESE are the values the code reads.
-  #define MV_servoMin 4300
-  #define MV_servoMid 5300
-  #define MV_servoMax 6300
+  #define MV_servoMin 4211
+  #define MV_servoMid 5341
+  #define MV_servoMax 6472
   #define MV_servoInverted false
   #define MV_R1 101600
   #define MV_R2 41600

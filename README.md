@@ -29,8 +29,9 @@ on its `main` branch. `ESPNOW_Packets.h` must stay byte-identical between the tw
   replaced. The old `delay(5000)` there tripped the 3 s watchdog and rebooted the car.
 - Low-battery LEDs/rumble replaced by a warning flag the controller beeps for.
 - The battery is now sampled all the time, not only while a controller is connected.
-- Winch now uses switch A (up = unwind, down = rewind). It is still not called from
-  `loop()`; add `handleWinch();` for the winch car.
+- Winch uses switch A (up = unwind, down = rewind), called from `loop()`.
+- Reverse protection (see below): reverse needs a click of the throttle stick, and
+  every change of direction passes through neutral first.
 
 ## Setup
 
@@ -47,7 +48,43 @@ been silent for 3 seconds (`ESPNOW_LOCK_RELEASE_MS`) the car is free again.
 
 | Control | Action |
 |---|---|
-| Left stick up / down | Forward / reverse (dead zone ±5) |
+| Left stick up | Forward (dead zone ±5) |
+| Left stick down | Brake to neutral; reverse only once armed |
+| Left stick click | Arm reverse (one click) |
 | Left shoulder | Turbo (was L1) |
 | Right stick left / right | Steering |
 | Switch A up / down | Winch unwind / rewind (winch car only) |
+
+## Reverse protection
+
+The ZMR 30A ESC runs BLHeli_S in bidirectional mode: centre throttle is stop, above is
+forward, below is reverse, with no brake-then-reverse logic of its own. Pulled straight
+back, it drives the motor backwards while the car is still rolling forward, which is
+hard on the gearbox. `BLDC_move()` in `Motor_Control.ino` now guards against that, for
+every car:
+
+- **Reverse is armed by one click of the throttle (left) stick.** It engages when the
+  stick is pulled back, the arm is live, and the output has sat at neutral for
+  `DIR_CHANGE_DWELL_MS` (500 ms). From a standstill that is immediate.
+- **The arm ends** when the stick returns to centre after reversing, when the stick goes
+  forward, or after `REV_ARM_TIMEOUT_MS` (3 s) unused.
+- **Pulling back without arming is a brake:** the output ramps to neutral a little faster
+  than a coast (`BRAKE_GAIN` × the vehicle's `decelFactor`), then eases in. It never
+  reverses.
+- **Reverse to forward is protected the same way** - through neutral, then the dwell.
+- **Reverse stays capped** at `bldcRevMinSlow` (1250 µs, about half power).
+- **No speed sensor:** time at neutral after the ramp stands in for "stopped".
+
+The constants are at the top of `Motor_Control.ino`. The serial monitor logs
+`Motor: reverse armed` and each gear change (`Motor: FWD -> NEUTRAL`).
+
+Leave the ESC's **Brake on stop** (BLHeliSuite) **off**: it stops the motor abruptly at
+neutral, the shock this is meant to avoid. The firmware supplies the gentle braking.
+
+The smoothing also picks the accel or decel factor by direction relative to neutral
+now; before, reverse sped up with the decel factor.
+
+The controller needs no change: it already sends the stick click (`SW_CLICK_L`).
+
+**Status:** written and simulated, not yet bench-tested. Test with the wheels off the
+ground first.

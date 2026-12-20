@@ -119,8 +119,9 @@ struct ControllerInput {
   bool turbo;        // Left shoulder button (was PS3 L1)
   bool switchAUp;    // Switch A up   (winch unwind)
   bool switchADown;  // Switch A down (winch rewind)
+  bool revClick;     // Throttle (left) stick click: one click arms reverse
 };
-ControllerInput ctrl = {0, 0, false, false, false};
+ControllerInput ctrl = {0, 0, false, false, false, false};
 
 // ESP-NOW receiver state
 portMUX_TYPE rxMux = portMUX_INITIALIZER_UNLOCKED;

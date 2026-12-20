@@ -1,7 +1,7 @@
 //********************************************************************************
 //*** Winch Control Component ***
 //*** Handles winch motor control via controller switch A ***
-//*** Not called from loop() at the moment - add handleWinch() there for the winch car ***
+//*** Called from loop() while a controller is connected (switch A) ***
 //********************************************************************************
 
 // Fixed winch speed (0-255). The PS3 D-pad was pressure sensitive; the

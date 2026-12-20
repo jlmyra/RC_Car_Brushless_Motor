@@ -108,6 +108,7 @@ void espnowService() {
   ctrl.turbo  = (pkt.switches & SW_SHOULDER_L) != 0;   // was PS3 L1
   ctrl.switchAUp   = pkt.AUX1 != 0;
   ctrl.switchADown = (pkt.switches & SW_A_DOWN) != 0;
+  ctrl.revClick    = (pkt.switches & SW_CLICK_L) != 0;   // arms reverse, see BLDC_move()
 
   // If the link has dropped, hold the inputs at neutral
   if (!espnowIsConnected()) {
@@ -116,6 +117,7 @@ void espnowService() {
     ctrl.turbo = false;
     ctrl.switchAUp = false;
     ctrl.switchADown = false;
+    ctrl.revClick = false;
   }
 
   // Free the car when its controller has gone quiet (switched off, out of range,
