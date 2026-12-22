@@ -57,7 +57,7 @@ void handleSteering() {
  * - steerMid is also where emergencyStop() and the welcome wiggle centre it.
  *
  * Calibration
- * - Use the RC_Brushed_Motor_Steering_Calibration sketch (its own repo): it
+ * - Use the RC_Brushless_Motor_Steering_Calibration sketch (beside this one): it
  *   drives the servo, marks the left and right ends and the centre, and
  *   prints the counts to paste in.
  * - The values live per vehicle in Model_Variables.h: MV_servoMin,

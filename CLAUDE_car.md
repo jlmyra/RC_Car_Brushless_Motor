@@ -47,9 +47,14 @@ as `MV_` macros marked "legacy defines". **The macros are what the running code
 reads.** Keep the two in step; collapse them to one source if you touch the
 file.
 
-Steering values come from the `RC_Brushed_Motor_Steering_Calibration` sketch
-(its own repo). That repo keeps an identical copy of this file: after
-calibrating, copy the whole file across, then select the vehicle. Sakura
+Steering values come from the calibration sketch in
+`RC_Brushless_Motor_Steering_Calibration/`, beside the car sketch (moved in
+from its own repo, `RC_Brushed_Motor_Steering_Calibration`, on 21 Dec 2026).
+It keeps an identical copy of this file, because Arduino only includes from a
+sketch's own folder. After calibrating, `tools/sync_model_variables.sh cal`
+copies it to the car; with no argument the script just compares. The
+pre-commit hook in `.githooks/` refuses a commit while the copies differ -
+it needs `git config core.hooksPath .githooks` once per clone. Sakura
 recalibrated 17 Dec 2026; Jeep and Landy 21 Dec 2026. The Jeep is the one
 selected in the repo.
 

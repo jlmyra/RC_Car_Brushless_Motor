@@ -9,7 +9,17 @@
 
 **Open `RC_Vehicle_Brushless_Motor/`, not this folder.** The sketch folder is one
 level down and its name matches the main sketch `RC_Vehicle_Brushless_Motor.ino`,
-which is what Arduino requires. This folder holds only the README, notes and LICENSE.
+which is what Arduino requires.
+
+**`RC_Brushless_Motor_Steering_Calibration/`** beside it is the steering
+calibration sketch (see its `README_CALIBRATION.md`); open it on its own the
+same way. It carries an identical copy of `Model_Variables.h`, since Arduino
+only includes from a sketch's own folder:
+
+- after calibrating: `tools/sync_model_variables.sh cal` copies it to the car
+- `tools/sync_model_variables.sh` alone just checks they match
+- `.githooks/pre-commit` refuses a commit while they differ. Turn it on once
+  per clone: `git config core.hooksPath .githooks`
 
 Until commit `e44d6b1` the ten sources also sat here at the root, tracked in two
 places at once. If you have a clone with `.ino` files at the top level, it predates

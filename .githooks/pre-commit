@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuse a commit while the two copies of Model_Variables.h differ.
+# Enabled once per clone with:  git config core.hooksPath .githooks
+CAR=RC_Vehicle_Brushless_Motor/Model_Variables.h
+CAL=RC_Brushless_Motor_Steering_Calibration/Model_Variables.h
+if ! cmp -s "$CAR" "$CAL"; then
+  echo "Commit refused: $CAR and $CAL differ."
+  echo "After calibrating, run:  tools/sync_model_variables.sh cal"
+  exit 1
+fi

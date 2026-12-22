@@ -1,10 +1,12 @@
 #ifndef MODEL_VARIABLES_H
 #define MODEL_VARIABLES_H
 
-// This file lives in two places and the two copies are kept identical:
-//   RC_Car_Brushless_Motor/RC_Vehicle_Brushless_Motor/Model_Variables.h (the car)
-//   RC_Brushed_Motor_Steering_Calibration/Model_Variables.h (calibration tool)
-// After calibrating, copy the whole file across, then select the vehicle.
+// Two identical copies, side by side in RC_Car_Brushless_Motor:
+//   RC_Vehicle_Brushless_Motor/Model_Variables.h               (the car)
+//   RC_Brushless_Motor_Steering_Calibration/Model_Variables.h  (calibration tool)
+// Arduino will only include from a sketch's own folder, hence two copies.
+// After calibrating: tools/sync_model_variables.sh cal   (copies it to the car)
+// A pre-commit check refuses a commit while the two differ.
 
 //********************************************************************************
 // VEHICLE CONFIGURATION SYSTEM
