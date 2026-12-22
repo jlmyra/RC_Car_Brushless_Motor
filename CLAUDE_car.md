@@ -27,8 +27,23 @@ calls in six files, and three different functions writing the ESC pin. A plain
 
 **Open `RC_Vehicle_Brushless_Motor/`, not the repository root.** The sketch
 folder is one level down and its name matches the main sketch
-`RC_Vehicle_Brushless_Motor.ino`, which is what Arduino requires. The
-repository root holds only the notes, README and LICENSE.
+`RC_Vehicle_Brushless_Motor.ino`, which is what Arduino requires.
+
+Repository layout (21 Dec 2026):
+
+```
+RC_Car_Brushless_Motor/                     (branch esp-now)
+├── RC_Vehicle_Brushless_Motor/             the car sketch
+├── RC_Brushless_Motor_Steering_Calibration/  steering calibration sketch,
+│                                           with an identical Model_Variables.h
+├── tools/sync_model_variables.sh           compare / copy the two copies
+├── .githooks/pre-commit                    refuses a commit while they differ
+├── README.md, README_PS3.md, QUICK_START.md, CLAUDE_car.md, LICENSE
+```
+
+`QUICK_START.md` is from the PS3 era and stale; `README_PS3.md` is kept as
+reference for the PS3 `main` branch. Every car is brushless now, so the old
+separate `RC_Brushed_Motor_Steering_Calibration` repo is retired.
 
 This was sorted out on 5 Dec 2026 (commit `e44d6b1`). Until then the ten
 sources sat at the repository root *as well*, tracked in two places at once,
@@ -177,12 +192,22 @@ fields are drone-only and cars send zero in them.
 | `RC_Vehicle_Brushless_Motor.ino` | main sketch, globals, setup, loop |
 | `ESPNOW_Receiver.ino` | receive callback, telemetry, beacon, controller lock |
 | `Motor_Control.ino` | `BLDC_move()` — sole owner of the ESC; reverse protection |
-| `Steering_Control.ino` | servo, with a 2-count change gate |
+| `Steering_Control.ino` | servo: stick mapped in two halves through `steerMid`, 2-count change gate |
 | `Winch_Control.ino` | winch on switch A, soft start; `winchStop()` for the emergency stop |
 | `Emergency_Stop.ino` | steering to centre, `winchStop()`, status LED on. It does **not** write the ESC — see *The ESC rule* |
 | `Battery_Monitor.ino` | sampling, averaging, thresholds |
-| `Connection_Handler.ino` | welcome wiggle |
-| `Model_Variables.h` | per-vehicle profiles + tuning guide |
+| `Connection_Handler.ino` | welcome wiggle (writes the servo every pass of each step) |
+| `Model_Variables.h` | per-vehicle profiles + tuning guide; identical copy in the calibration sketch |
 | `ESPNOW_Packets.h` | shared packet definitions |
+| `../RC_Brushless_Motor_Steering_Calibration/` | steering calibration sketch: marks ends and centre, prints 16-bit counts for `Model_Variables.h` |
+| `../tools/sync_model_variables.sh` | no argument: compare the two `Model_Variables.h`; `cal`: calibration copy to the car; `car`: the reverse |
 
 Car serial is 115200.
+
+## Controller side
+
+The car's controls (stick, turbo, reverse click, switch A for the winch) come
+from the `ESPNOW_Gamepad_Controller` firmware, one sketch for every controller
+since 21 Dec 2026. Tilt steering is built in there and replaces the right stick
+X (`pkt.roll`) while the right index switch is held, so the car needs nothing
+for it.
