@@ -139,59 +139,40 @@ uint32_t readADC_Cal(int ADC_Raw) {
 //*** Battery Monitoring Notes ***
 //********************************************************************************
 /*
- * Battery Voltage Monitoring:
- * 
- * Hardware Requirements:
- * - Voltage divider circuit to scale battery voltage to 0-3.3V range
- * - ESP32 ADC can only measure up to 3.3V (with 11dB attenuation)
- * - Typical 2S LiPo: 8.4V fully charged, 6.0V discharged
- * 
- * Voltage Divider Design:
- * - R1 = 100kΩ (high side, to battery +)
- * - R2 = 42kΩ (low side, to ground)
- * - Vout = Vin × (R2 / (R1 + R2))
- * - For 8.4V battery: Vout = 2.48V (safe for ESP32)
- * - Add 0.1μF capacitor across R2 to reduce noise
- * 
- * Voltage Thresholds (2S LiPo):
- * - 8.4V = Fully charged (4.2V per cell)
- * - 8.0V = Full indicator (4.0V per cell)
- * - 7.3V = Good indicator (3.65V per cell)
- * - 6.7V = Low warning (3.35V per cell)
- * - 6.5V = Critical stop (3.25V per cell)
- * - 6.0V = Damaged if discharged further (3.0V per cell)
- * 
- * Monitoring Method:
- * - Circular buffer of 50 samples
- * - Sampled at 50Hz (every 20ms)
- * - Rolling average to filter noise
- * - Non-blocking operation
- * - Updates display every 1 second
- * 
- * LED Indicators (PS3 Controller):
- * - 4 LEDs (pattern 10) = Full charge (>8.0V)
- * - 3 LEDs (pattern 9) = Good charge (>7.3V)
- * - 2 LEDs (pattern 7) = Low charge (>6.7V)
- * - 1 LED (pattern 4) = Very low (>6.5V) + rumble
- * - Below 6.5V = Emergency stop activated
- * 
- * Rumble Warning:
- * - Activates when voltage drops below 6.7V
- * - Delays 15 seconds before rumbling (avoid false alarms)
- * - Rumbles continuously every second
- * - Warns user to stop driving and recharge
- * 
- * Calibration:
- * - Measure actual battery voltage with multimeter
- * - Compare to displayed voltage
- * - Adjust batCorrFactor in Model_Variables.h
- * - Positive factor = measured voltage is higher than displayed
- * - Negative factor = measured voltage is lower than displayed
- * - Typical range: -0.2 to +0.2 volts
- * 
- * Safety Features:
- * - Main loop monitors batteryVoltageCorr
- * - Emergency stop triggered at 6.5V
- * - Prevents over-discharge damage to LiPo batteries
- * - Visual and haptic warnings before cutoff
+ * Battery Voltage Monitoring (2S LiPo)
+ *
+ * Hardware
+ * - Divider from the pack to GPIO 32 (ADC1, 11 dB attenuation).  R1 (high
+ *   side) and R2 (low side) are per vehicle: MV_R1 / MV_R2 in
+ *   Model_Variables.h, about 100k / 41.6k, so 8.4 V reads about 2.5 V at the pin.
+ *   A 0.1 uF capacitor across R2 helps with noise.
+ * - mSlope (main sketch) scales the pin voltage back up to the pack voltage
+ *   from R1 and R2.
+ *
+ * Sampling
+ * - One reading every 20 ms (BATTERY_READ_INTERVAL), calibrated through the
+ *   ESP32's eFuse ADC calibration (readADC_Cal).
+ * - Rolling average of BATTERY_SAMPLES (125) readings, about 2.5 s, so motor
+ *   load sags are smoothed out.
+ * - The averaged voltage is updated and checked once a second
+ *   (BATTERY_UPDATE_INTERVAL) and printed when it moves 0.1 V or every 5 s.
+ *
+ * Thresholds
+ * - Above 6.7 V: no warning (serial shows Full > 8.0, Good > 7.3, Low > 6.7).
+ * - Below 6.7 V for 15 s in a row: ACK_CAR_BATT_LOW is set in the telemetry.
+ *   The controller beeps and shows the warning.  The 15 s delay ignores
+ *   short sags under load.  (The counter is still called rumbleCounter from
+ *   the PS3 days; it counts seconds below 6.7 V.)
+ * - Below 6.5 V (3.25 V per cell): critical.  The main loop latches it, sets
+ *   ACK_CAR_BATT_CRIT, calls emergencyStop() and keeps the car stopped until
+ *   the pack is changed (power cycle).  It will not even do its welcome wiggle.
+ *
+ * Calibration
+ * - Measure the pack with a multimeter and compare with the serial monitor or
+ *   the controller's display.
+ * - MV_batCorrFactor (Model_Variables.h) is subtracted from the PIN voltage
+ *   before scaling, so its effect on the pack reading is about 3.4 x larger.
+ *   Positive lowers the reading, negative raises it.  Small steps: 0.01-0.05.
+ * - Known issue: the reading shifts with USB connected, enough for the
+ *   controller to report a low battery.  Calibrate with USB unplugged.
  */

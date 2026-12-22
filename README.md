@@ -29,7 +29,7 @@ on its `main` branch. `ESPNOW_Packets.h` must stay byte-identical between the tw
   replaced. The old `delay(5000)` there tripped the 3 s watchdog and rebooted the car.
 - Low-battery LEDs/rumble replaced by a warning flag the controller beeps for.
 - The battery is now sampled all the time, not only while a controller is connected.
-- Winch uses switch A (up = unwind, down = rewind), called from `loop()`.
+- Winch uses switch A (up = unwind, down = rewind, centre = stop), called from `loop()`. Soft start: each pull ramps from duty 60 to 204 over 400 ms (`WINCH_START_DUTY`, `WINCH_SPEED`, `WINCH_RAMP_MS` in `Winch_Control.ino`); stopping is immediate. After a signal drop or critical battery the winch stays off until switch A has been back to centre.
 - Reverse protection (see below): reverse needs a click of the throttle stick, and
   every change of direction passes through neutral first.
 

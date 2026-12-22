@@ -1,6 +1,11 @@
 #ifndef MODEL_VARIABLES_H
 #define MODEL_VARIABLES_H
 
+// This file lives in two places and the two copies are kept identical:
+//   RC_Car_Brushless_Motor/RC_Vehicle_Brushless_Motor/Model_Variables.h (the car)
+//   RC_Brushed_Motor_Steering_Calibration/Model_Variables.h (calibration tool)
+// After calibrating, copy the whole file across, then select the vehicle.
+
 //********************************************************************************
 // VEHICLE CONFIGURATION SYSTEM
 // Each vehicle can have different calibration and tuning
@@ -10,9 +15,9 @@
 // │  SELECT YOUR VEHICLE: Uncomment ONE vehicle below               │
 // └─────────────────────────────────────────────────────────────────┘
 
-#define VEHICLE_SAKURA
-//#define VEHICLE_JEEP
-// #define VEHICLE_LANDY
+//#define VEHICLE_SAKURA
+#define VEHICLE_JEEP
+//#define VEHICLE_LANDY
 
 
 //********************************************************************************
@@ -108,12 +113,11 @@ struct VehicleConfig {
       // conservative - widen each end 100 at a time until the servo just starts
       // to strain, then back off 100.  Keep these in step with the MV_ macros
       // below, which are what the running code actually reads.
-     .steering = {
-    .min = 4211,      // 1285 us
-    .mid = 5341,      // 1630 us (straight ahead)
+     .min = 3932,      // 1200 us
+    .mid = 5243,      // 1600 us (straight ahead)
     .max = 6472,      // 1975 us
     .inverted = false
-    },
+  },
     .motor = {
       .accelFactor = 0.20,      // Faster acceleration (heavier vehicle)
       .decelFactor = 0.15,      // Faster stopping
@@ -127,8 +131,8 @@ struct VehicleConfig {
   };
 
   // Legacy defines for compatibility.  THESE are the values the code reads.
-  #define MV_servoMin 4211
-  #define MV_servoMid 5341
+    #define MV_servoMin 3932
+  #define MV_servoMid 5243
   #define MV_servoMax 6472
   #define MV_servoInverted false
   #define MV_R1 101600
@@ -140,12 +144,12 @@ struct VehicleConfig {
 #ifdef VEHICLE_LANDY
   const VehicleConfig VEHICLE = {
     .name = "Landy",
-    .steering = {
-      .min = 3675,      // 1122μs (LEFT)
-      .mid = 4875,      // 1488μs (center) Difference 1200
-      .max = 6075,      // 1892μs (RIGHT)
-      .inverted = false // Normal steering direction
-    },
+     .steering = {
+    .min = 3785,      // 1155 us
+    .mid = 4951,      // 1511 us (straight ahead)
+    .max = 5816,      // 1775 us
+    .inverted = false
+  },
     .motor = {
       .accelFactor = 0.18,      // Medium-fast acceleration
       .decelFactor = 0.15,      // Medium deceleration
@@ -159,9 +163,9 @@ struct VehicleConfig {
   };
 
   // Legacy defines for compatibility
-  #define MV_servoMin 3675  //LEFT
-  #define MV_servoMid 4875  //CENTER
-  #define MV_servoMax 6075  //RIGHT
+  #define MV_servoMin 3785
+  #define MV_servoMid 4951
+  #define MV_servoMax 5816
   #define MV_servoInverted false
   #define MV_R1 102800
   #define MV_R2 41700

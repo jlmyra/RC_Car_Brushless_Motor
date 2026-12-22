@@ -44,9 +44,23 @@ Exactly one `#define` uncommented at the top of `Model_Variables.h`:
 
 **Each profile is written twice** — once as a `VehicleConfig` struct and again
 as `MV_` macros marked "legacy defines". **The macros are what the running code
-reads.** They disagree for the Jeep: the struct says `.max = 6800`, the macro
-says `MV_servoMax 6600`, and 6600 wins. Collapse these to one source if you
-touch the file.
+reads.** Keep the two in step; collapse them to one source if you touch the
+file.
+
+Steering values come from the `RC_Brushed_Motor_Steering_Calibration` sketch
+(its own repo). That repo keeps an identical copy of this file: after
+calibrating, copy the whole file across, then select the vehicle. Sakura
+recalibrated 17 Dec 2026; Jeep and Landy 21 Dec 2026. The Jeep is the one
+selected in the repo.
+
+**Steering maps in two halves through `steerMid`** (21 Dec 2026): -128 ->
+`steerMin`, 0 -> `steerMid`, 127 -> `steerMax`. It used to be one straight map
+from min to max, which put stick centre at their midpoint - 4915 against the
+Sakura's calibrated 4951. So `MV_servoMid` is now the stick's centre too.
+
+**Welcome wiggle** writes the servo on every pass of each step. It used to
+write only when `elapsed == 0`, which missed whenever the loop did not land on
+that exact millisecond, and the servo then never moved.
 
 ## The ESC rule
 
@@ -92,25 +106,30 @@ comment block at the top of `emergencyStop()` is missing, you have the old one
 | Winch direction 1 / 2 | 26 / 18 | 30 kHz, 8-bit LEDC |
 | Battery sense | 32 | ADC1, divider per vehicle profile |
 
-**There is no status LED on `esp-now`.** This file used to describe GPIO 2 as
-a deliberate exception: an output-only diagnostic that lit when
-`emergencyStop()` ran and cleared on reconnect. No such code exists on the
-branch — no `pinMode(2, ...)`, no reference to GPIO 2 at all — and
-`emergencyStop()` carries a comment saying the PS3 LED and rumble alert were
-removed, because the controller beeps on its own and learns about a critical
-battery by telemetry. If it is ever wanted back, the old reasoning still holds:
-GPIO 2 is a strapping pin, but driven as an output only after boot it cannot
-affect boot mode, and it is readable with no serial cable — which matters,
-because the car's battery reading shifts when USB is attached.
+**Status LED on GPIO 2** (`statusLedPin`): lit by `emergencyStop()`, cleared
+when a controller reconnects. GPIO 2 is a strapping pin, but driven as an
+output only after boot it cannot affect boot mode, and it is readable with no
+serial cable — which matters, because the car's battery reading shifts when
+USB is attached.
 
-**The winch is wired but dead.** On `esp-now` the pins are
-`winchDirection_1 = 26` and `winchDirection_2 = 18`; the PS3-era
-`winchPWMChannel_*` names are gone, and so is the collision with the steering
-pin that this file used to warn about. `handleWinch()` is still never called,
-and `Winch_Control.ino` says so in a comment at the top. `emergencyStop()` does
-drive both winch pins to 0. `bldcChannel = 2` survives as an unused leftover
-from the channel-based LEDC API; the code is pin-based now and writes
-`bldcPin`.
+**Winch, switch A** (up = unwind on GPIO 18, down = rewind on GPIO 26, centre =
+stop). `handleWinch()` runs every loop pass while connected. Soft start: each
+pull ramps from `WINCH_START_DUTY` 60 to `WINCH_SPEED` 204 over `WINCH_RAMP_MS`
+400; stopping is immediate. `emergencyStop()` calls `winchStop()`, after which
+the winch stays off until switch A has been back to centre (chosen 21 Dec 2026
+over auto-resume). `bldcChannel = 2` survives as an unused leftover from the
+channel-based LEDC API; the code is pin-based now and writes `bldcPin`.
+
+## Reverse protection (every car)
+
+The ESC is bidirectional with no brake/reverse logic, so `BLDC_move()` keeps a
+gear state: reverse is armed by one click of the left stick (`ctrl.revClick`
+from `SW_CLICK_L`) and engages only when the stick is pulled back, the arm is
+live and the output has sat at neutral for `DIR_CHANGE_DWELL_MS` (500). The arm
+lapses after `REV_ARM_TIMEOUT_MS` (3000) or on forward stick. Any direction
+change passes through neutral and waits the same dwell. Pulling back without
+reverse is a brake: a ramp to neutral at `BRAKE_GAIN` (1.5) x the decel factor.
+Keep the ESC's own brake-on-stop OFF. Bench-tested 20 Dec 2026.
 
 ## Timings
 
@@ -152,10 +171,10 @@ fields are drone-only and cars send zero in them.
 |------|---------|
 | `RC_Vehicle_Brushless_Motor.ino` | main sketch, globals, setup, loop |
 | `ESPNOW_Receiver.ino` | receive callback, telemetry, beacon, controller lock |
-| `Motor_Control.ino` | `BLDC_move()` — sole owner of the ESC |
+| `Motor_Control.ino` | `BLDC_move()` — sole owner of the ESC; reverse protection |
 | `Steering_Control.ino` | servo, with a 2-count change gate |
-| `Winch_Control.ino` | defined but never called from the loop |
-| `Emergency_Stop.ino` | steering to centre, both winch pins to 0. It does **not** write the ESC — see *The ESC rule* |
+| `Winch_Control.ino` | winch on switch A, soft start; `winchStop()` for the emergency stop |
+| `Emergency_Stop.ino` | steering to centre, `winchStop()`, status LED on. It does **not** write the ESC — see *The ESC rule* |
 | `Battery_Monitor.ino` | sampling, averaging, thresholds |
 | `Connection_Handler.ino` | welcome wiggle |
 | `Model_Variables.h` | per-vehicle profiles + tuning guide |

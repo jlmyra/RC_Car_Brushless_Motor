@@ -30,8 +30,9 @@ void emergencyStop() {
   //----------------------------------------------------------------------------
   // Stop Winch Motors
   //----------------------------------------------------------------------------
-  ledcWrite(winchDirection_1, 0);
-  ledcWrite(winchDirection_2, 0);
+  // winchStop() also clears the soft-start ramp and holds the winch off until
+  // switch A has been back to centre.
+  winchStop();
   
   // Force the steering to re-sync with the stick when driving resumes
   steerLastRx = 9999;
@@ -55,87 +56,37 @@ void emergencyStop() {
 //*** Emergency Stop Notes ***
 //********************************************************************************
 /*
- * Emergency Stop Triggers:
- * 
- * 1. PS3 Controller Disconnection
- *    - Detected by main loop
- *    - Controller turned off, out of range, or battery died
- *    - Automatic stop prevents runaway vehicle
- * 
- * 2. Critical Battery Voltage
- *    - Battery drops below 6.5V (3.25V per cell for 2S LiPo)
- *    - Protects battery from over-discharge damage
- *    - Vehicle stops until battery is replaced/recharged
- * 
- * 3. Manual Trigger (if needed)
- *    - Can be called from any part of code
- *    - Useful for adding custom safety features
- *    - Example: Tilt sensor, collision detection, geofence
- * 
- * What Emergency Stop Does:
- * 
- * Motor Control:
- * - Sets ESC to neutral position (1500μs)
- * - Resets all speed tracking variables
- * - Prevents any acceleration on resume
- * - Motor will be completely stopped
- * 
- * Steering Control:
- * - Centers steering servo
- * - Prevents turning during stop
- * - Vehicle remains straight
- * 
- * Winch Control:
- * - Both winch channels set to LOW
- * - Both directions disabled
- * - Winch motor completely stopped
- * 
- * User Feedback:
- * - PS3 LEDs set to critical pattern (1 LED)
- * - Triple rumble pulse for attention
- * - Serial monitor message
- * - Clear indication something is wrong
- * 
- * Recovery:
- * - From controller disconnect: Reconnect controller
- * - From low battery: Replace/recharge battery, reset system
- * - System automatically resumes when condition clears
- * - No manual reset required for most cases
- * 
- * Safety Features:
- * - Non-blocking (doesn't hang system)
- * - Immediate response (no delays before stopping)
- * - Multiple redundant stops (motor, servo, winch)
- * - Clear user notification
- * - Fail-safe design (default to stopped state)
- * 
- * Extending Emergency Stop:
- * 
- * To add custom triggers:
- * 1. Add condition check in main loop
- * 2. Call emergencyStop() when condition met
- * 3. Add appropriate recovery logic
- * 
- * Example - Tilt Sensor:
- * if (tiltAngle > 45) {
- *   Serial.println("Vehicle tipped over!");
- *   emergencyStop();
- * }
- * 
- * Example - Distance Sensor:
- * if (distance < 10) {
- *   Serial.println("Obstacle detected!");
- *   emergencyStop();
- * }
- * 
- * Example - Geofence:
- * if (GPS.distanceFromHome() > 100) {
- *   Serial.println("Out of range!");
- *   emergencyStop();
- * }
- * 
- * The emergency stop is designed to be conservative - it's
- * better to stop unnecessarily than to fail to stop when needed.
- * All motors are immediately disabled with multiple layers of
- * redundancy to ensure safety.
+ * Emergency Stop
+ *
+ * Triggers (both in the main loop)
+ * 1. Signal lost: no controller packet for ESPNOW_FAILSAFE_MS (250 ms) -
+ *    controller off, out of range, or its battery flat.
+ * 2. Critical battery: below 6.5 V (3.25 V per cell).  Latched: the car stays
+ *    stopped until the pack is changed.
+ * Anything else can call emergencyStop() too (tip-over, obstacle, ...), as
+ * long as it follows the ESC rule below.
+ *
+ * What it does
+ * - Motor: nothing written here.  The ESC ignores a one-frame step to neutral
+ *   and holds its last throttle, so the stop comes from BLDC_move() ramping to
+ *   neutral with ctrl.ly at zero, which the loop keeps doing while
+ *   disconnected or battery-critical.  BLDC_move() is the only writer of the
+ *   ESC pin.  Do not add an ESC write here.
+ * - Steering: centred (steerMid), and steerLastRx = 9999 so the stick takes
+ *   over cleanly when driving resumes.
+ * - Winch: winchStop() - both pins off, soft-start ramp cleared, and the winch
+ *   stays off until switch A has been back to centre.
+ * - Status LED (GPIO 2) on, readable with no serial cable.  Cleared when a
+ *   controller reconnects.
+ * - Serial monitor message.
+ *
+ * Feedback to the driver
+ * - The controller beeps by itself when the link drops.
+ * - Low and critical battery reach the controller as telemetry flags
+ *   (ACK_CAR_BATT_LOW / ACK_CAR_BATT_CRIT) for its screen and buzzer.
+ *
+ * Recovery
+ * - Signal lost: reconnect.  The LED clears, the car does its welcome wiggle,
+ *   and driving resumes.  The winch needs switch A back to centre first.
+ * - Critical battery: change the pack (power cycle).
  */

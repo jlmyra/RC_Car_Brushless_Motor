@@ -13,16 +13,19 @@ void handleSteering() {
   if (abs(x_position - steerLastRx) > 2) {
     steerLastRx = x_position;
 
-    // Invert direction if servo is mounted backwards
+    // Invert direction if servo is mounted backwards (-128 would become +128,
+    // one past full right, so clamp it)
     if (steerInverted) {
-      x_position = -x_position;
+      x_position = constrain(-x_position, -128, 127);
     }
 
-    // Map joystick range (-128 to +128) to servo PWM range
-    // Left stick (-128) → steerMin
-    // Center (0) → centered position
-    // Right stick (+128) → steerMax
-    steerJoystickPos = map(x_position, -128, 128, steerMin, steerMax);
+    // Map each half of the stick separately through the calibrated centre:
+    //   -128 → steerMin,  0 → steerMid,  127 → steerMax
+    // A single straight map from min to max put stick centre at their
+    // midpoint, which is not steerMid when the servo's centre is off-middle
+    // (Sakura: 4915 against a calibrated 4951).
+    if (x_position < 0) steerJoystickPos = map(x_position, -128, 0, steerMin, steerMid);
+    else                steerJoystickPos = map(x_position, 0, 127, steerMid, steerMax);
     
     // Write PWM signal to steering servo
     ledcWrite(steerPin, steerJoystickPos);
@@ -39,50 +42,27 @@ void handleSteering() {
 //*** Steering Calibration Notes ***
 //********************************************************************************
 /*
- * Steering Calibration:
- * 
- * The steering servo needs calibration so that:
- * - Joystick centered (0) = Wheels straight ahead
- * - Joystick full left (-128) = Maximum left turn
- * - Joystick full right (+128) = Maximum right turn
- * 
- * How to Calibrate:
- * 
- * 1. Power on vehicle
- * 2. Center the joystick
- * 3. Check if wheels point straight ahead
- * 4. If NOT straight:
- *    a. Move joystick full left - note wheel position
- *    b. Move joystick full right - note wheel position
- *    c. Adjust steerMin and steerMax in Model_Variables.h
- * 
- * Typical PWM Values (16-bit, 50Hz):
- * - 1000μs = 3277 ticks
- * - 1500μs = 4915 ticks (usually center)
- * - 2000μs = 6554 ticks
- * 
- * Example Adjustments:
- * 
- * If wheels turn left when centered:
- * - Increase steerMin slightly
- * - Or decrease steerMax slightly
- * 
- * If wheels turn right when centered:
- * - Decrease steerMin slightly
- * - Or increase steerMax slightly
+ * Steering
  *
- * If steering is inverted (left goes right):
- * - Set .inverted = true in the vehicle's steering configuration
- * - This negates the joystick input before mapping to PWM
- * - Much cleaner than swapping min/max values
+ * - Right stick X (ctrl.rx, -128 .. 127) maps onto the servo pulse, a 16-bit
+ *   LEDC count at 50 Hz (count = microseconds x 65536 / 20000; 1500 us =
+ *   4915), in two halves: full left -128 -> steerMin, centre 0 -> steerMid,
+ *   full right 127 -> steerMax.  So stick centre is the calibrated centre
+ *   even when it is not halfway between min and max.
+ * - steerInverted (MV_servoInverted) negates the stick first, for a servo
+ *   mounted backwards - cleaner than swapping min and max.
+ * - A new value is written only when the stick moves more than 2 counts
+ *   (steerLastRx), to stop jitter.  steerLastRx = 9999 forces the next write;
+ *   emergencyStop() and the end of the welcome wiggle use that.
+ * - steerMid is also where emergencyStop() and the welcome wiggle centre it.
  *
- * Current Settings (from Model_Variables.h):
- * - steerMin = Vehicle-specific (left turn)
- * - steerMid = 4915 (center)
- * - steerMax = Vehicle-specific (right turn)
- * - steerInverted = Vehicle-specific (true for backwards-mounted servos)
- *
- * The dead zone of 2 prevents jitter from small joystick movements
- * when the stick is near center. Increase this value if you experience
- * twitchy steering when the joystick is barely touched.
+ * Calibration
+ * - Use the RC_Brushed_Motor_Steering_Calibration sketch (its own repo): it
+ *   drives the servo, marks the left and right ends and the centre, and
+ *   prints the counts to paste in.
+ * - The values live per vehicle in Model_Variables.h: MV_servoMin,
+ *   MV_servoMid, MV_servoMax and MV_servoInverted.  Those macros are what the
+ *   code reads; keep the VehicleConfig struct in step with them.
+ * - If the wheels are off straight with the stick centred, adjust
+ *   MV_servoMid alone; min and max set the full-lock ends.
  */

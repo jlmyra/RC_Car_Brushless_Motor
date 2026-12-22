@@ -296,7 +296,7 @@ void loop() {
   if (linkWasConnected) {
     handleSteering();
     BLDC_move();
-    handleWinch();              // switch A: up = unwind, down = rewind, centre = stop
+    handleWinch();              // switch A: up = unwind, down = rewind, centre = stop; soft start
     updateConnectionAnimation();
   } else {
     // Not connected.  espnowService() has already forced ctrl.ly to zero, so

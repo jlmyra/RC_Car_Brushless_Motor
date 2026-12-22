@@ -32,10 +32,9 @@ void updateConnectionAnimation() {
     
     //--------------------------------------------------------------------------
     case CONN_LEFT:
-      // Turn steering full left
-      if (elapsed == 0) {
-        ledcWrite(steerPin, steerMax);
-      }
+      // Turn steering full left (written every pass: an 'elapsed == 0' test missed
+      // whenever the loop did not land on that exact millisecond)
+      ledcWrite(steerPin, steerMax);
       // Wait 500ms, then move to next state
       if (elapsed > 500) {
         connState = CONN_CENTER_1;
@@ -45,10 +44,9 @@ void updateConnectionAnimation() {
 
     //--------------------------------------------------------------------------
     case CONN_CENTER_1:
-      // Return to center
-      if (elapsed == 0) {
-        ledcWrite(steerPin, steerMid);
-      }
+      // Return to center (written every pass: an 'elapsed == 0' test missed
+      // whenever the loop did not land on that exact millisecond)
+      ledcWrite(steerPin, steerMid);
       // Wait 500ms, then move to next state
       if (elapsed > 500) {
         connState = CONN_RIGHT;
@@ -58,10 +56,9 @@ void updateConnectionAnimation() {
 
     //--------------------------------------------------------------------------
     case CONN_RIGHT:
-      // Turn steering full right
-      if (elapsed == 0) {
-        ledcWrite(steerPin, steerMin);
-      }
+      // Turn steering full right (written every pass: an 'elapsed == 0' test missed
+      // whenever the loop did not land on that exact millisecond)
+      ledcWrite(steerPin, steerMin);
       // Wait 500ms, then move to next state
       if (elapsed > 500) {
         connState = CONN_CENTER_2;
@@ -71,10 +68,9 @@ void updateConnectionAnimation() {
 
     //--------------------------------------------------------------------------
     case CONN_CENTER_2:
-      // Return to center and finish
-      if (elapsed == 0) {
-        ledcWrite(steerPin, steerMid);
-      }
+      // Return to center and finish (written every pass: an 'elapsed == 0' test missed
+      // whenever the loop did not land on that exact millisecond)
+      ledcWrite(steerPin, steerMid);
       // Wait 500ms, then complete animation
       if (elapsed > 500) {
         connState = CONN_DONE;
@@ -93,80 +89,44 @@ void updateConnectionAnimation() {
 //*** Connection Handler Notes ***
 //********************************************************************************
 /*
- * PS3 Controller Connection:
- * 
- * Pairing Process:
- * 1. Controller must be paired with ESP32's Bluetooth MAC address
- * 2. Use SixAxis Pair Tool (Windows) or sixpair (Linux/Mac)
- * 3. Connect controller to computer via USB
- * 4. Use tool to set controller's master device to ESP32's MAC
- * 5. Disconnect USB, press PS button on controller
- * 6. Controller should connect to ESP32 via Bluetooth
- * 
- * Connection Flow:
- * 1. User presses PS button on controller
- * 2. Controller attempts Bluetooth connection to paired device
- * 3. ESP32 receives connection request
- * 4. onConnection() callback is triggered
- * 5. Welcome animation starts (steering wiggle)
- * 6. Main loop detects connection via ps3WasConnected flag
- * 7. System becomes active and responds to controller input
- * 
- * Connection Animation:
- * - Visual confirmation that controller is connected
- * - Steering servo wiggles: Left → Center → Right → Center
- * - Total duration: 2 seconds
- * - Non-blocking (doesn't delay other operations)
- * - Can be disabled by commenting out in main loop
- * 
- * MAC Address Configuration:
- * - Set in main sketch: PS3_MAC_ADDRESS
- * - Must match your PS3 controller's paired MAC
- * - Format: "XX:XX:XX:XX:XX:XX" (colon-separated hex)
- * - Can find ESP32's MAC by adding to setup():
- *   Serial.println(WiFi.macAddress());
- * 
- * Disconnection Handling:
- * - Detected by main loop (ps3WasConnected flag changes)
- * - Emergency stop automatically triggered
- * - All motors stopped immediately
- * - System returns to waiting state
- * - Safe to power off or reconnect
- * 
- * Troubleshooting Connection Issues:
- * 
- * Controller won't connect:
- * - Verify MAC address matches in code and controller
- * - Check controller is charged
- * - Try re-pairing with SixAxis tool
- * - Power cycle both controller and ESP32
- * 
- * Connects but doesn't respond:
- * - Check serial monitor for "CONNECTED and ACTIVE" message
- * - Verify ps3WasConnected flag is set
- * - Test with different controller if available
- * - Check for brownout (power issue)
- * 
- * Animation doesn't run:
- * - Check servo is connected and powered
- * - Verify steerMin/Max values are correct
- * - May indicate servo power or connection issue
- * 
- * Multiple controllers:
- * - Only one controller can be connected at a time
- * - All paired controllers will attempt to connect
- * - First to connect wins
- * - Others will fail to connect
- * 
- * Connection State Machine:
- * - CONN_IDLE = No animation active
- * - CONN_LEFT = Moving to left position
- * - CONN_CENTER_1 = First center position
- * - CONN_RIGHT = Moving to right position
- * - CONN_CENTER_2 = Final center position
- * - CONN_DONE = Animation complete
- * 
- * The animation is non-blocking - it runs in the background
- * while the main loop continues to execute. This ensures
- * the system remains responsive during the welcome sequence.
+ * Connection (ESP-NOW gamepad controller)
+ *
+ * How a controller finds the car
+ * 1. The car broadcasts its name (VEHICLE.name) once a second and whether it
+ *    is in use.  No pairing and no MAC address to enter.
+ * 2. The controller's Connect screen lists the cars it hears; select one
+ *    with OK.
+ * 3. The car locks onto the first controller that drives it and ignores all
+ *    others until that controller has been silent for ESPNOW_LOCK_RELEASE_MS
+ *    (3 s).  See ESPNOW_Receiver.ino.
+ *
+ * Connect
+ * - The main loop sees packets arrive (linkWasConnected goes true), clears the
+ *   status LED (GPIO 2) and calls onConnection(), unless the battery is
+ *   critical.
+ * - onConnection() starts the welcome wiggle: full left, centre, full right,
+ *   centre, 500 ms each, 2 s in all.  Non-blocking: updateConnectionAnimation()
+ *   is called every loop pass and steps through the states below.  At the end
+ *   it sets steerLastRx = 9999 so the stick takes the steering back.
+ *
+ * Disconnect
+ * - No packet for ESPNOW_FAILSAFE_MS (250 ms): the main loop calls
+ *   emergencyStop() - motor ramps to neutral, steering centres, winch off,
+ *   status LED on.  The controller beeps on its own.
+ *
+ * Animation states
+ * - CONN_IDLE      no animation
+ * - CONN_LEFT      steering full left
+ * - CONN_CENTER_1  centre
+ * - CONN_RIGHT     steering full right
+ * - CONN_CENTER_2  centre, then done
+ * - CONN_DONE      finished
+ *
+ * Troubleshooting
+ * - Car not on the Connect screen: check the serial monitor (115200) shows
+ *   "Car MAC address" at boot.  Some MiniKits have a blank MAC eFuse; the car
+ *   sets its own address (MV_MAC) for that reason.
+ * - Car shown "in use": another controller has it; wait 3 s after that
+ *   controller stops.
+ * - Connects but no wiggle: check the servo power and steerMin / steerMax.
  */
